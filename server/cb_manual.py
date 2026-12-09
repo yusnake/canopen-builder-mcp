@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.parse
 import xml.etree.ElementTree as ET
 from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple
@@ -64,6 +65,7 @@ LIB_DIR_MAP: Dict[int, str] = {
 }
 
 LIB_KIND_MAP: Dict[int, str] = {
+    0x1C: "ENUM",
     0x1E: "STRUCT",
     0x1F: "FB",
     0x20: "FC",
@@ -202,6 +204,53 @@ def parse_syslib_file(lib_path: str) -> List[Dict[str, Any]]:
                 if kpos + 9 >= n:
                     continue
                 kind_b = raw[kpos]
+                # ENUM 枚举类型（kind_b=0x1C，成员以 0x07 ff fe ff <CStringW> <i64 val> 存储）
+                if kind_b == 0x1C:
+                    enum_cnt = int.from_bytes(raw[kpos + 1:kpos + 5], "little")
+                    if 1 <= enum_cnt <= 200 and raw[kpos + 5] == 0x07 and raw[kpos + 6:kpos + 9] == b"\xff\xfe\xff":
+                        matched = True
+                        pcur = kpos + 5
+                        enum_members: List[Dict[str, Any]] = []
+                        for mi in range(enum_cnt):
+                            if pcur + 4 >= n or raw[pcur] != 0x07 or raw[pcur + 1:pcur + 4] != b"\xff\xfe\xff":
+                                break
+                            mr = MfcReader(raw, pcur + 1)
+                            try:
+                                mname = mr.cstr()
+                            except Exception:
+                                break
+                            q = mr.tell()
+                            if is_xyj_ext and q < n and raw[q] == 0x00:
+                                q += 1
+                            if q + 8 > n:
+                                break
+                            mval = int.from_bytes(raw[q:q + 8], "little", signed=True)
+                            enum_members.append({"name": mname, "dir": "ENUM", "value": mval})
+                            q += 8
+                            if mi + 1 < enum_cnt:
+                                nxt = raw.find(b"\x07\xff\xfe\xff", q, min(n, q + 16))
+                                if nxt != -1:
+                                    pcur = nxt
+                                else:
+                                    break
+                        if name not in seen and enum_members:
+                            entry = {
+                                "lib": lib_name,
+                                "name": name,
+                                "kind": "ENUM",
+                                "category": cur_category,
+                                "inputs": [],
+                                "outputs": [],
+                                "in_outs": [],
+                                "members": enum_members,
+                                "pin_count": len(enum_members),
+                            }
+                            seen[name] = entry
+                            symbols.append(entry)
+                        pos = after
+                        break
+                    continue
+
                 if kind_b not in (0x1E, 0x1F, 0x20, 0x21, 0x22):
                     continue
                 pin_cnt = int.from_bytes(raw[kpos + 1:kpos + 5], "little")
@@ -324,22 +373,69 @@ class CanopenManual:
         return None
 
     def get_chm_index(self) -> List[Dict[str, str]]:
+        """联合加载 ChmIndexConfig_SC.xml（F1 指令索引）与 CANopen Builder-SC.hhc（全书 960+ 章节/概念/错误码目录）。"""
         if self._chm_index_cache is not None:
             return self._chm_index_cache
-        xml_path = os.path.join(self.install_root, "ChmIndexConfig_SC.xml")
         items: List[Dict[str, str]] = []
+        seen_paths: set = set()
+
+        # 1. 官方 F1 指令索引 XML
+        xml_path = os.path.join(self.install_root, "ChmIndexConfig_SC.xml")
         if os.path.isfile(xml_path):
             try:
                 tree = ET.parse(xml_path)
                 for elem in tree.getroot().findall(".//index"):
-                    items.append({
+                    hp = elem.attrib.get("html_path", "").lstrip("/\\")
+                    it = {
                         "topic": elem.attrib.get("index_topic", ""),
                         "name": elem.attrib.get("index_name", ""),
-                        "html_path": elem.attrib.get("html_path", "").lstrip("/\\"),
+                        "html_path": hp,
                         "anchor": elem.attrib.get("anchor_name", ""),
-                    })
+                    }
+                    items.append(it)
+                    if hp:
+                        seen_paths.add(urllib.parse.unquote(hp).replace("\\", "/").lower())
             except Exception:
                 pass
+
+        # 2. 合并 205MB CHM 内置完整目录 CANopen Builder-SC.hhc（覆盖 BufferMode/ErrorID/ST语法/EDGEPOS/凸轮概念页）
+        chm_path = os.path.join(self.install_root, "CANopen Builder-SC.chm")
+        exe_7z = find_7z_exe()
+        if os.path.isfile(chm_path) and exe_7z:
+            try:
+                with tempfile.TemporaryDirectory(prefix="cb_hhc_") as td:
+                    subprocess.run(
+                        [exe_7z, "e", chm_path, "CANopen Builder-SC.hhc", f"-o{td}", "-y"],
+                        capture_output=True, timeout=10,
+                    )
+                    hhc_file = os.path.join(td, "CANopen Builder-SC.hhc")
+                    if os.path.isfile(hhc_file):
+                        hhc_txt = open(hhc_file, "rb").read().decode("gb18030", errors="replace")
+                        for block in re.findall(r'<OBJECT[^>]*type="text/sitemap"[^>]*>(.*?)</OBJECT>', hhc_txt, re.I | re.S):
+                            nm_m = re.search(r'name="Name"\s+value="([^"]*)"', block, re.I)
+                            loc_m = re.search(r'name="Local"\s+value="([^"]*)"', block, re.I)
+                            if not nm_m or not loc_m:
+                                continue
+                            name = html.unescape(nm_m.group(1)).strip()
+                            raw_loc = html.unescape(loc_m.group(1)).strip()
+                            if "#" in raw_loc:
+                                hp_raw, anchor = raw_loc.split("#", 1)
+                            else:
+                                hp_raw, anchor = raw_loc, ""
+                            hp = urllib.parse.unquote(hp_raw).lstrip("/\\")
+                            key = hp.replace("\\", "/").lower()
+                            if not hp or key in seen_paths:
+                                continue
+                            seen_paths.add(key)
+                            items.append({
+                                "topic": name,
+                                "name": name,
+                                "html_path": hp,
+                                "anchor": anchor,
+                            })
+            except Exception:
+                pass
+
         self._chm_index_cache = items
         return items
 
@@ -362,14 +458,14 @@ class CanopenManual:
         if not os.path.isfile(chm_path):
             return {"ok": False, "error": f"未找到 CHM 文件: {chm_path}"}
 
-        html_rel = topic_or_path.lstrip("/\\")
+        html_rel = urllib.parse.unquote(topic_or_path).lstrip("/\\")
         matched_meta: Optional[Dict[str, str]] = None
         if not html_rel.lower().endswith((".htm", ".html")):
             hits = self.search_topics(topic_or_path, limit=5)
             if not hits:
-                return {"ok": False, "error": f"未在 ChmIndexConfig_SC.xml 中找到主题: {topic_or_path!r}"}
+                return {"ok": False, "error": f"未在手册索引中找到主题: {topic_or_path!r}"}
             matched_meta = hits[0]
-            html_rel = matched_meta["html_path"]
+            html_rel = urllib.parse.unquote(matched_meta["html_path"]).lstrip("/\\")
 
         exe_7z = find_7z_exe()
         if not exe_7z:

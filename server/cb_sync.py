@@ -493,6 +493,16 @@ def sync_pull(
     }
     _save_state(mdir, state)
 
+    ro_rel_list = [f"_readonly/{os.path.basename(x)}" for x in snapshots]
+    if snapshots_skipped:
+        ro_dir = os.path.join(mdir, "_readonly")
+        if os.path.isdir(ro_dir):
+            ro_rel_list = [
+                f"_readonly/{fn}"
+                for fn in ("GLOBAL_VARS.st", "DUTS.st", "LOCAL_VARS.st", "TASKS_AND_LD.md")
+                if os.path.isfile(os.path.join(ro_dir, fn))
+            ]
+
     return {
         "ok": True,
         "project_path": os.path.abspath(project_path),
@@ -510,7 +520,7 @@ def sync_pull(
             f"{e['pou_path']}({e['rungs']}R)"
             for e in exported_ld
         ],
-        "readonly_snapshots": [os.path.basename(x) for x in snapshots],
+        "readonly_snapshots": ro_rel_list,
         "snapshots_cached": snapshots_skipped,
     }
 

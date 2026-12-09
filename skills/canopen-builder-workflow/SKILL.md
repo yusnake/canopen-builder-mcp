@@ -52,11 +52,13 @@ description: 台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 开发工�
 }
 ```
 
-## 2. 极简 `.ld` 语法速记（4 行覆盖 99% 梯形图）
-- **触点 / 线圈 / 跳转**：`[ ]`常开、`[/]`常闭、`[P]`上升沿、`[N]`下降沿；`( )`普通、`(S)`置位、`(R)`复位、`(/)`取反；`>> LBL`跳转
-- **串联 / 并联**：串联 `--`，并联 `( A | B )`；空梯级 `@EMPTY`；内嵌 ST `[ST] ... [/ST]`；复杂手画支路保留 `@RAW {...}` 勿动
-- **指令盒（零猜参）**：`[FUNC inst | In1:=v1, In2:=v2 => Out1:var1]`（如 `[CTU ctu1 | CU:=bDone, PV:=10 => Q:bFull, CV:udiCnt]`）
-- **免查引脚**：536 个官方 `.lib` 指令后台自动补 `EN("???")`/`ENO("")` 与空引脚并强校验拼写；**仅不确定选型或参数含义时**才调 `cb_manual(batch_symbols)`。
+## 2. 极简 `.ld` 语法与 ST 避坑速记（覆盖 99% 高频场景）
+- **触点 / 线圈 / 跳转**：`[ ]`常开、`[/]`常闭、`[P]`上升沿、`[N]`下降沿；`( )`普通、`(S)`置位、`(R)`复位、`(/)`取反；并联双线圈 `( (S) a | (R) b )`；`>> LBL`跳转
+- **串联 / 并联 / 特殊**：串联 `--`，并联 `( A | B )`；空梯级 `@EMPTY`；内嵌 ST `[ST] ... [/ST]`；复杂手画支路保留 `@RAW {...}` 勿动
+- **指令盒（零猜参）**：`[FUNC inst | In1:=v1, In2:=v2 => Out1:var1]`；台达 FB 左侧能流默认接 `EN`，`TON`/`TOF`/`CTU` 等仍需显式写 `IN:=...` / `CU:=...`（前级已由触点控能流时可写条件变量或 `IN:=TRUE`）
+- **免查引脚**：548 个官方 `.lib` 符号（含 FB/FC/STRUCT/ENUM）后台自动补 `EN("???")`/`ENO("")` 与空引脚并强校验拼写；**仅不确定选型、枚举值或参数含义时**才调 `cb_manual(batch_symbols)`。
+- **台达 ST 3 条必守**：`EDGEPOS(x)`/`EDGENEG(x)` 必须放 `IF` 外每周期无条件执行；调用 FB 显式传 `EN := TRUE`；引脚名以 `.lib` 官方拼写为准（如 `MC_MoveAbsolute` 为 `ContinousUpdate`，CHM 手册偶有笔误）。
+- **离线从零建工程提示**：`cb_project(create, device="DVP15MC11T", path=...)` 模板默认主任务常为 `NewTask1`，顺带写 `global_vars` 会自动建用户全局表；`cb_project(check)` 已内置完整工程 `summary`，无需再额外调 `info`。
 
 ## 3. 防冗余步序 6 条铁律
 1. **单次尾编译 + 依赖严禁并行**：同一轮任务跨多步写入（如先 `upsert_dut` 再改 ST/LD 引用该结构体）时，**必须按依赖顺序串行调用**，前序步骤一律 `compile_after=false`，仅最后 1 步 `compile_after=true`，杜绝双编译耗时与依赖竞态。

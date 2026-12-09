@@ -41,7 +41,7 @@ from ld_preview import render_ld_png
 
 SERVER_INFO = {
     "name": "canopen-builder-mcp",
-    "version": "1.4.0",
+    "version": "1.4.1",
 }
 
 # 进程级 .elcx 磁盘指纹缓存: abs_path_lower -> (mtime_ns:size, ElcxProject)
@@ -294,6 +294,7 @@ def _apply_sidecar_vars(
             pid=pid,
             tbl_name=gtbl,
             vars_in=args["global_vars"],
+            create_table=bool(args.get("create_table", True)),
             save_disk=save_disk,
             force_disk=bool(args.get("force_disk", False)),
         )
@@ -395,7 +396,9 @@ def _create_pou_common(
             pid=pid,
             tbl_name=args.get("global_table", "全局变量"),
             vars_in=args["global_vars"],
+            create_table=bool(args.get("create_table", True)),
             save_disk=save_disk,
+            force_disk=bool(args.get("force_disk", False)),
         )
 
     if save_disk:
@@ -776,26 +779,45 @@ def tool_cb_vars(args: Dict[str, Any]) -> Dict[str, Any]:
         else:
             tbl["items"].append(new_item)
 
+        out: Dict[str, Any] = {"ok": True, "table": table_name, "name": dut_name, "member_count": len(children)}
+
+        # 离线写盘态且顺带声明 global_vars 时，在同一次内存事务内合并落盘（原子无半成功态、仅生成 1 份备份）
         if save_disk:
             assert prj is not None
+            if args.get("global_vars"):
+                gtbl_name = args.get("global_table", "全局变量")
+                gtbl_obj = prj.get_global_var_table(gtbl_name, create_if_missing=create_table)
+                if not gtbl_obj:
+                    raise KeyError(f"未找到全局变量表: {gtbl_name}（可传 create_table=true 自动创建）")
+                idx_map = {v["name"].lower(): i for i, v in enumerate(gtbl_obj["vars"])}
+                for raw_v in args["global_vars"]:
+                    nv = _norm_var(raw_v, default_scope=0)
+                    k = nv["name"].lower()
+                    if k in idx_map:
+                        gtbl_obj["vars"][idx_map[k]] = nv
+                    else:
+                        idx_map[k] = len(gtbl_obj["vars"])
+                        gtbl_obj["vars"].append(nv)
+                out["global_vars"] = {"ok": True, "table": gtbl_name, "var_count": len(gtbl_obj["vars"])}
             _save_prj(prj, path, force_disk=bool(args.get("force_disk", False)))
-        out = {"ok": True, "table": table_name, "name": dut_name, "member_count": len(children)}
+
         if pid is not None:
             out["live_sync"] = cb_live.live_write_dut(
                 pid, table_name, tbl,
                 create_table=create_table,
                 open_tab=bool(args.get("open_tab", False)),
             )
-        if args.get("global_vars"):
-            gtbl = args.get("global_table", "全局变量")
-            out["global_vars"] = _upsert_global_helper(
-                path=path,
-                pid=pid,
-                tbl_name=gtbl,
-                vars_in=args["global_vars"],
-                save_disk=save_disk,
-                force_disk=bool(args.get("force_disk", False)),
-            )
+            if args.get("global_vars"):
+                gtbl = args.get("global_table", "全局变量")
+                out["global_vars"] = _upsert_global_helper(
+                    path=path,
+                    pid=pid,
+                    tbl_name=gtbl,
+                    vars_in=args["global_vars"],
+                    create_table=create_table,
+                    save_disk=False,
+                    force_disk=bool(args.get("force_disk", False)),
+                )
         if pid is not None and args.get("compile_after"):
             out["compile"] = _compact_compile(cb_live.live_compile(pid))
         return out
@@ -1593,17 +1615,17 @@ TOOL_DEFS: List[Dict[str, Any]] = [
     },
     {
         "name": "cb_manual",
-        "description": "台达 CANopen Builder 6.10 官方手册与 536 个系统库 FB/FC/STRUCT 速查：支持单查(symbol_detail)、一次批量查多个引脚(batch_symbols)、搜索符号/CHM主题与正文提取。",
+        "description": "台达 CANopen Builder 6.10 官方手册（含全书 960+ 章节/错误码/ST语法目录）与 548 个系统库 FB/FC/STRUCT/ENUM 速查：支持单查(symbol_detail)、一次批量查多个引脚/枚举值(batch_symbols)、搜索符号/CHM主题与正文提取。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["search_symbols", "symbol_detail", "batch_symbols", "search_topics", "read_topic"]},
                 "query": {"type": "string"},
                 "name": {"type": "string"},
-                "names": {"type": "array", "items": {"type": "string"}, "description": "batch_symbols 一次查询多个指令名，如 ['MC_Power','MC_MoveAbsolute']"},
+                "names": {"type": "array", "items": {"type": "string"}, "description": "batch_symbols 一次查询多个指令或枚举名，如 ['MC_Power','MC_MoveAbsolute','MC_Buffer_Mode']"},
                 "topic": {"type": "string"},
                 "lib": {"type": "string", "description": "Standard / MC / Standard_Ext / MC_Ext / Communication"},
-                "kind": {"type": "string", "description": "FB / FC / STRUCT"},
+                "kind": {"type": "string", "description": "FB / FC / STRUCT / ENUM"},
                 "limit": {"type": "integer", "default": 30},
                 "max_chars": {"type": "integer", "default": 6000},
             },

@@ -2,17 +2,17 @@
   <img src="assets/logo.svg" width="96" height="96" alt="Delta CANopen Builder MCP Logo" />
 </p>
 
-<h1 align="center">Delta CANopen Builder 6.10 MCP &amp; Antigravity Plugin (<code>v1.4.0</code>)</h1>
+<h1 align="center">Delta CANopen Builder 6.10 MCP &amp; Antigravity Plugin (<code>v1.4.1</code>)</h1>
 
 <p align="center">
-  <b>零第三方强依赖、全视图绝对零闪动实机热同步、ST + LD 双语言红绿 Diff 双向镜像与 536 官方库自动补引脚的台达 CANopen Builder 6.10 全栈 AI 编程插件</b>
+  <b>零第三方强依赖、全视图绝对零闪动实机热同步、ST + LD 双语言红绿 Diff 双向镜像与 548 官方库符号(含枚举)自动补引脚的台达 CANopen Builder 6.10 全栈 AI 编程插件</b>
 </p>
 
 <p align="center">
   <img alt="Python 3" src="https://img.shields.io/badge/MCP%20Server-Python%203%20Stdlib%20Only-3776AB?logo=python&logoColor=white">
   <img alt="Live Probe" src="https://img.shields.io/badge/Live%20Sync-C%2B%2B%20x86%20In--Place%20Probe-009688">
   <img alt="Tools" src="https://img.shields.io/badge/Aggregated%20Tools-9%20Tools%20%2F%2056%20Actions-0F4C81">
-  <img alt="Symbols" src="https://img.shields.io/badge/Official%20Libs-536%20Symbols%20Auto--Pin-FF6F00">
+  <img alt="Symbols" src="https://img.shields.io/badge/Official%20Libs-548%20Symbols%20%2B%20960%2B%20CHM%20Pages-FF6F00">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
@@ -42,7 +42,7 @@
 | **支持控制器机型** | `DVP15MC11T` · `DVP50MC11T` / `11TS` · `AS516E` / `AS524C` / `AS532E` · `AH10EMC` / `AH20EMC` 等 | 完整覆盖 CANopen Builder 6.10 内置全部 **13 套官方控制器模板**（CANopen & EtherCAT 运动控制器） |
 | **实机零闪动直读/热写** | ST 程序 (`Scintilla`) · LD 梯形图 (`CViewLD` + `CLD::LayoutAllNetworks`) · 全局/局部变量 (`CViewVar`) · DUT 结构体/枚举 (`CDttView`) · 任务配置 (`CTaskGro`) · 静默原生编译 | 全部优先直读 IDE 实时内存（保留未保存手改），打开态免关标签原地重绘 |
 | **离线 100% 字节无损引擎** | 上述全部对象 + 电子凸轮 (`CCAM` 关键点) + CNC G 代码 (`CCNC`) + 监视表 + 硬件/网络总线 (`CHwCfg` / `CNetGro`) + 权限保护块 (`CAuthorityManager`) | 未改动区块比特级原样保留，原生 `Ctrl+S` 与离线编码器 **100% 字节一致** |
-| **内置官方知识库** | `Standard.lib` · `MC.lib` · `Standard_Ext.lib` · `MC_Ext.lib` · `Communication.lib`（共 **536 个符号**）+ `CANopen Builder-SC.chm`（**205MB 中文手册**） | 自动探测本机安装目录，支持多符号一次批量查询与中文手册正文检索 |
+| **内置官方知识库** | `Standard.lib` · `MC.lib` · `Standard_Ext.lib` · `MC_Ext.lib` · `Communication.lib`（共 **548 个 FB/FC/STRUCT/ENUM 符号**）+ `CANopen Builder-SC.chm`（**205MB 全书 960+ 章节目录**） | 自动探测本机安装目录，支持多符号与枚举值一次批量查询，覆盖指令、错误码、BufferMode、ST 语法与凸轮概念页 |
 
 ---
 
@@ -160,7 +160,7 @@ install.bat
 | **`cb_tasks`** | `list` · `update` · `set_pous` | 任务周期、优先级、看门狗配置与挂载 POU 列表增删（实机仅局部刷新任务分支 `task_incremental`） |
 | **`cb_motion`** | `list` · `read_cam` · `update_cam_points` · `read_cnc` · `write_cnc` | 电子凸轮曲线（CAM 关键点）与 CNC G 代码程序读写 |
 | **`cb_xref`** | `xref` · `rename` | 全工程跨对象符号交叉引用搜索与安全重命名（默认 `dry_run=true` 先输出预览清单） |
-| **`cb_manual`** | `search_symbols` · `symbol_detail` · `batch_symbols` · `search_topics` · `read_topic` | 536 个官方 `.lib` 指令引脚批量查询 + 205MB 官方简体中文 CHM 手册检索与正文提取 |
+| **`cb_manual`** | `search_symbols` · `symbol_detail` · `batch_symbols` · `search_topics` · `read_topic` | 548 个官方 `.lib` 符号（FB/FC/STRUCT/ENUM）批量查询 + 205MB 官方简体中文 CHM 全书 960+ 章节检索与正文提取 |
 | **`cb_live`** | `instances` · `launch` · `status` · `attach` · `eject` · `open_pou` · `read_st` · `write_st` · `compile` · `save` · `screenshot` | 多实例防串台枚举、普通权限启动、探针热插拔、静默原生编译、原生 `Ctrl+S` 保存与后台 `PrintWindow` 零抢焦截图 |
 
 ---
