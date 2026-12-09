@@ -1,0 +1,53 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "canopen-builder",
+  "version": "1.5.1",
+  "description": "台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 插件：ST+LD 双语红绿 Diff、548 官方库自动补引脚与 960+ 章节中文手册",
+  "author": {
+    "name": "yusnake"
+  },
+  "repository": "https://github.com/yusnake/canopen-builder-mcp",
+  "license": "MIT",
+  "keywords": [
+    "delta",
+    "canopen-builder",
+    "plc",
+    "elcx",
+    "iec61131",
+    "st",
+    "ld",
+    "dvp15mc",
+    "dvp50mc",
+    "as516e"
+  ],
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": {
+          "zh": "台达 CANopen Builder 6.10",
+          "en": "Delta CANopen Builder 6.10"
+        },
+        "description": {
+          "zh": "台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 编程插件：打包 9 大 MCP 连接器工具与极速双语红绿 Diff 工作流技能",
+          "en": "Full-stack zero-flicker PLC development plugin for Delta CANopen Builder 6.10 (.elcx), bundling 9 MCP connector tools and workflow skill"
+        }
+      },
+      "connectors": [
+        {
+          "id": "canopen-builder.canopen-builder-mcp",
+          "name": "canopen-builder-mcp",
+          "displayName": {
+            "zh": "台达 CANopen Builder 连接器",
+            "en": "Delta CANopen Builder Connector"
+          },
+          "description": {
+            "zh": "读写 .elcx 工程、ST+LD 双语红绿 Diff 双向同步、548 官方库自动补引脚、960+ 章节中文手册与全视图零闪动实机热同步",
+            "en": "Read/write .elcx projects, ST+LD bidirectional diff, 548 official library auto-pin expansion, 960+ chapter manual, and zero-flicker live IDE sync"
+          },
+          "provider": "delta-canopen-builder"
+        }
+      ]
+    }
+  }
+}

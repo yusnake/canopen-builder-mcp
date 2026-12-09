@@ -2,10 +2,10 @@
   <img src="assets/logo.svg" width="96" height="96" alt="Delta CANopen Builder MCP Logo" />
 </p>
 
-<h1 align="center">Delta CANopen Builder 6.10 MCP &amp; Antigravity Plugin (<code>v1.5.0</code>)</h1>
+<h1 align="center">Delta CANopen Builder 6.10 MCP &amp; Dual-Platform Plugin (<code>v1.5.1</code>)</h1>
 
 <p align="center">
-  <b>零第三方强依赖、全视图绝对零闪动实机热同步、ST + LD 双语言红绿 Diff 双向镜像与 548 官方库符号(含枚举)自动补引脚的台达 CANopen Builder 6.10 全栈 AI 编程插件</b>
+  <b>零第三方强依赖、全视图绝对零闪动实机热同步、ST + LD 双语言红绿 Diff 双向镜像与 548 官方库符号(含枚举)自动补引脚的台达 CANopen Builder 6.10 全栈 AI 编程插件（同一仓库原生兼容 Antigravity + WorkBuddy 双平台插件）</b>
 </p>
 
 <p align="center">
@@ -80,7 +80,7 @@ scripts\永久设置_CANopenBuilder_普通权限.bat
 - 设置后双击桌面图标或 `.elcx` 工程均默认以普通权限启动（无 UAC 弹窗），即可零闪动实时同步；
 - 如需恢复默认管理员启动，运行 `scripts\恢复_CANopenBuilder_默认权限.bat` 即可。
 
-### 第二步（方式一）：安装为 Antigravity 插件（推荐，支持一键启停）
+### 第二步（方式一）：安装为 Antigravity 插件（支持一键启停）
 
 直接克隆到 Antigravity 插件目录，或克隆到任意位置后运行 **`install.bat`**：
 
@@ -92,7 +92,17 @@ install.bat
 
 安装完成后，在 Antigravity **Customizations（自定义）** 面板启用 **Delta CANopen Builder**，将自动加载 9 个 MCP 工具、安全规则 `rules/AGENTS.md` 与极速工作流技能 `canopen-builder-workflow`。
 
-### 第二步（方式二）：作为通用本地 MCP Server 接入（Claude Code / Cursor / Codex / Windsurf 等）
+### 第二步（方式二）：安装为 WorkBuddy 原生插件（连接器 + 技能二合一）
+
+本仓库已原生内置符合 Agent Plugins 1.0.0 标准的 `.codebuddy-plugin/plugin.json`、`mcp.json` 与 `ai.workbuddy/assets/icon.svg`。在仓库根目录运行：
+
+```bat
+install_workbuddy.bat
+```
+
+脚本会自动将 **MCP 连接器 + `canopen-builder-workflow` 技能** 打包复制到 `%USERPROFILE%\.workbuddy\plugins\marketplaces\workbuddy-plugins-local\canopen-builder`，并调用 WorkBuddy 内置的官方 `register_plugin.py` 完成严格校验与本地市场注册。随后在 WorkBuddy 的插件市场启用 **「台达 CANopen Builder 6.10」** 即可一步到位，无需再分别手工配置 `mcp.json` 与 `skills/`。
+
+### 第二步（方式三）：作为通用本地 MCP Server 接入（Claude Code / Cursor / Codex / Windsurf 等）
 
 在客户端的 `.mcp.json` 或 `mcp_config.json` 中加入（将路径替换为实际克隆路径）：
 
@@ -185,23 +195,27 @@ install.bat
 
 ```text
 CANopenBuilder_MCP/
-├── plugin.json                 # Antigravity 插件清单 (v1.4.0)
-├── mcp_config.json             # MCP 服务启动配置 (零硬编码路径)
+├── plugin.json                 # Antigravity 插件清单 (v1.5.1)
+├── mcp_config.json             # Antigravity MCP 服务配置
 ├── install.bat                 # 一键安装/同步到 Antigravity 插件目录
+├── .codebuddy-plugin/plugin.json # WorkBuddy / Agent Plugins 1.0.0 插件清单
+├── mcp.json                    # WorkBuddy 原生连接器配置 (${PLUGIN_ROOT})
+├── ai.workbuddy/assets/icon.svg  # WorkBuddy 纯矢量插件图标
+├── install_workbuddy.bat       # 一键校验并注册为 WorkBuddy 本地市场原生插件
 ├── requirements.txt            # 可选依赖说明 (Pillow)
 ├── LICENSE                     # MIT 开源许可证
-├── assets/logo.svg             # 插件图标
+├── assets/logo.svg             # Antigravity 插件图标
 ├── rules/AGENTS.md             # 自动生效的安全红线与极速步序规则
-├── skills/canopen-builder-workflow/
+├── skills/canopen-builder-workflow/ # 双平台共享技能目录
 │   ├── SKILL.md                # 内联高频模板与 6 条防冗余铁律
 │   └── references/params_cheatsheet.md
-├── server/
-│   ├── server.py               # MCP JSON-RPC 服务与 9 大工具 56 动作路由
+├── server/                     # Python 标准库 MCP 服务端 + C++ x86 探针
+│   ├── server.py               # MCP JSON-RPC 服务、严格参数校验、防空壳守卫与跨 Agent instructions
 │   ├── elcx_codec.py           # .elcx 100% 比特无损离线编解码器
-│   ├── ld_text_codec.py        # .ld 极简可读 DSL 编解码 + 536 官方库引脚自动补全校验
+│   ├── ld_text_codec.py        # .ld 极简可读 DSL 编解码 + 548 官方库引脚自动补全校验
 │   ├── cb_sync.py              # ST + LD 双向镜像同步与三方冲突检测
 │   ├── cb_live.py              # 实机多实例管理、双写锁与 Named Pipe 客户端
-│   ├── cb_manual.py            # 5 套官方 .lib 解析器与 205MB 中文 CHM 提取器
+│   ├── cb_manual.py            # 5 套官方 .lib (含ENUM) 解析器与 205MB 中文 CHM 全书目录提取器
 │   ├── cb_analysis.py          # 工程静态体检、交叉引用与符号重命名
 │   ├── ld_preview.py           # 离线梯形图 PNG 渲染器 (按需延迟加载 Pillow)
 │   └── probe/                  # C++ x86 零重载进程内探针源码、构建脚本与预编译二进制

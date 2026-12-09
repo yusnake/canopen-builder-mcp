@@ -1,11 +1,11 @@
 ---
 name: canopen-builder-workflow
-description: 台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 开发工作流 v1.4：1步开局双语拉取(ST+LD)、2步红绿Diff改码并顺带补变量与静默编译、1步4合1新建ST/LD(536官方库自动补引脚)、1步建DUT+全局实例、单次尾编译与防冗余步序铁律。
+description: 台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 开发工作流 v1.5：1步开局双语拉取(ST+LD)、2步红绿Diff改码并顺带补变量与静默编译、1步4合1新建ST/LD(548官方库自动补引脚)、1步建DUT+全局实例、单次尾编译与防冗余步序铁律。当用户提到台达 CANopen Builder、.elcx 工程、DVP15MC/DVP50MC/AS5xx/AHxxEMC、ST/LD 编程、PLC 轴控/状态机或 cb_* 连接器工具时使用。
 ---
 
-# Delta CANopen Builder 6.10 极速开发工作流 v1.4
+# Delta CANopen Builder 6.10 极速开发工作流 v1.5
 
-> 日常 90% 高频操作直接按下方内联模板执行，**无需额外先读 `params_cheatsheet.md`**；仅涉及 `cb_motion`(CAM/CNC)、`cb_xref`、`cb_tasks` 详细参数或模板建工程时，再读 1 次 [params_cheatsheet.md](references/params_cheatsheet.md)。严禁翻看 `server/*.py` 或用终端脚本旁路。
+> 本技能依赖 `canopen-builder-mcp` 连接器（9 大 `cb_*` 工具）。日常 90% 高频操作直接按下方内联模板执行，**无需额外先读 `params_cheatsheet.md`**；仅涉及 `cb_motion`(CAM/CNC)、`cb_xref`、`cb_tasks` 详细参数或模板建工程时，再读 1 次 [params_cheatsheet.md](references/params_cheatsheet.md)。严禁翻看 `server/*.py` 或用终端脚本旁路；严禁猜测参数名（如 `cb_st` 正文为 `code` 非 `body`）。
 
 ## 1. 极速步序模板（压至物理极限）
 

@@ -41,7 +41,7 @@ from ld_preview import render_ld_png
 
 SERVER_INFO = {
     "name": "canopen-builder-mcp",
-    "version": "1.5.0",
+    "version": "1.5.1",
 }
 
 MCP_INSTRUCTIONS = (
