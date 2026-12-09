@@ -2,7 +2,7 @@
   <img src="assets/logo.svg" width="96" height="96" alt="Delta CANopen Builder MCP Logo" />
 </p>
 
-<h1 align="center">Delta CANopen Builder 6.10 MCP &amp; Antigravity Plugin (<code>v1.4.1</code>)</h1>
+<h1 align="center">Delta CANopen Builder 6.10 MCP &amp; Antigravity Plugin (<code>v1.5.0</code>)</h1>
 
 <p align="center">
   <b>零第三方强依赖、全视图绝对零闪动实机热同步、ST + LD 双语言红绿 Diff 双向镜像与 548 官方库符号(含枚举)自动补引脚的台达 CANopen Builder 6.10 全栈 AI 编程插件</b>
@@ -31,7 +31,7 @@
 - **全界面零闪动原地热同步**：ST、LD、全局/局部变量表、DUT 数据结构、任务树在打开态均原地重绘，**不重载工程、不关标签、不抢焦点、零标题栏闪烁**；
 - **ST + LD 双语言 `src_mirror` 红绿 Diff 双向同步**：ST 映射为 `.st`，梯形图映射为极简可读 `.ld` DSL（Token 体积仅为 JSON 的约 1/6，复杂手画交叉支路自动以 `@RAW` 100% 无损保底），内置三方哈希冲突拦截；
 - **536 官方系统库引脚自动补全与强校验**：编写 LD 指令盒只需写用到的引脚，后台自动按官方 `.lib` 补齐全部未连引脚并在接触 IDE 前拦截拼写错误；
-- **9 个高内聚合一工具承载 56 个动作**：节省约 70% 工具 Schema 上下文，支持在 `sync_push` / `create` / `upsert_dut` 中顺带补齐局部/全局变量并触发静默原生编译，把常规开发步序压缩至 **1~2 步**。
+- **9 个高内聚合一工具承载 56 个动作 + 跨 Agent 防盲猜硬校验**：节省约 70% 工具 Schema 上下文，MCP 握手自动注入 `instructions` 并暴露只读资源 `canopen://workflow-guide`（任意客户端零提示词开箱即用）；全工具强制 `additionalProperties: false` 严格拒绝未知参数并附带智能纠偏提示（如误传 `body`/`language` 立刻拦截并指明改用 `code`/`ld_text`），配合 ST/LD 防空壳守卫彻底杜绝“静默建出 0 字符空程序还编译通过”的隐患。
 
 ---
 
@@ -113,6 +113,8 @@ install.bat
   }
 }
 ```
+
+> 接入后无需复制任何本地规则或提示词：任意 MCP 客户端在 `initialize` 握手时均会自动获得核心工作流、参数契约与安全红线 `instructions`，也可随时读取 MCP 只读资源 `canopen://workflow-guide`；若调用方猜错参数名（如把 `code` 误传为 `body`）或漏传正文，服务端会前置硬拦截并给出纠偏提示，杜绝静默生成空壳程序。
 
 ---
 

@@ -101,10 +101,14 @@ def _measure_elem(rec: Dict[str, Any]) -> Tuple[int, int]:
     if k == "INST":
         n_pins = max(len(rec.get("in_pins", [])), len(rec.get("out_pins", [])), 2)
         h = 34 + n_pins * 22 + 12
-        max_in = max((len(p["pin"]) + len(p["var"]) for p in rec.get("in_pins", [])), default=6)
-        max_out = max((len(p["pin"]) + len(p["var"]) for p in rec.get("out_pins", [])), default=6)
-        w = max(210, 90 + (max_in + max_out) * 7)
-        w = min(w, 440)
+        max_in_var = max((len(p["var"]) for p in rec.get("in_pins", []) if p.get("var") and p["var"] != "???"), default=0)
+        max_out_var = max((len(p["var"]) for p in rec.get("out_pins", []) if p.get("var")), default=0)
+        max_in_pin = max((len(p["pin"]) for p in rec.get("in_pins", [])), default=4)
+        max_out_pin = max((len(p["pin"]) for p in rec.get("out_pins", [])), default=4)
+        left_pad = max(28, min(140, max_in_var * 7 + 26))
+        right_pad = max(28, min(140, max_out_var * 7 + 26))
+        box_w = max(160, (max_in_pin + max_out_pin) * 7 + 44, (len(rec.get("func", "")) + len(rec.get("inst", "")) + 5) * 7 + 20)
+        w = min(560, left_pad + box_w + right_pad)
         return w, h
     sub = rec.get("sub", 0)
     if sub == 4:  # 内嵌 ST 块
@@ -247,7 +251,13 @@ def render_ld_png(
 
                 # 元件绘制
                 if rec.get("kind") == "INST":
-                    bx0, by0, bx1, by1 = draw_x + 26, cur_y + 2, draw_x + cw - 26, cur_y + eh - 4
+                    max_in_var = max((len(p["var"]) for p in rec.get("in_pins", []) if p.get("var") and p["var"] != "???"), default=0)
+                    max_out_var = max((len(p["var"]) for p in rec.get("out_pins", []) if p.get("var")), default=0)
+                    left_pad = max(28, min(140, max_in_var * 7 + 26))
+                    right_pad = max(28, min(140, max_out_var * 7 + 26))
+                    bx0, by0, bx1, by1 = draw_x + left_pad, cur_y + 2, draw_x + cw - right_pad, cur_y + eh - 4
+                    if bx1 - bx0 < 130:
+                        bx0, bx1 = draw_x + 28, draw_x + cw - 28
                     # 盒体
                     draw.rounded_rectangle([bx0, by0, bx1, by1], radius=4, fill=(239, 246, 255), outline=(37, 99, 235), width=2)
                     draw.rectangle([bx0 + 1, by0 + 1, bx1 - 1, by0 + 24], fill=(37, 99, 235))
@@ -255,22 +265,31 @@ def render_ld_png(
                     if rec.get("inst"):
                         title_str = f"{title_str}  <{rec['inst']}>"
                     draw.text((bx0 + 8, by0 + 5), title_str, fill=(255, 255, 255), font=font_sm)
-                    # 输入引脚
+                    # 输入引脚（左侧实参紧贴引脚短线左端右对齐，杜绝侵入盒框与蓝色引脚名重叠）
                     for pi, pin in enumerate(rec.get("in_pins", [])):
                         py = by0 + 34 + pi * 22
                         draw.line([bx0 - 16, py, bx0, py], fill=wire_col, width=2)
                         draw.text((bx0 + 6, py - 7), pin["pin"], fill=(30, 64, 175), font=font_sm)
                         vtxt = pin.get("var", "")
                         if vtxt and vtxt != "???":
-                            draw.text((max(draw_x - 2, bx0 - 18 - len(vtxt) * 6), py - 14), vtxt, fill=(15, 23, 42), font=font_sm)
+                            try:
+                                tw = int(draw.textlength(vtxt, font=font_sm))
+                            except Exception:
+                                tw = len(vtxt) * 7
+                            vx = max(draw_x + 2, bx0 - 20 - tw)
+                            draw.text((vx, py - 8), vtxt, fill=(15, 23, 42), font=font_sm)
                     # 输出引脚
                     for pi, pin in enumerate(rec.get("out_pins", [])):
                         py = by0 + 34 + pi * 22
                         draw.line([bx1, py, bx1 + 16, py], fill=wire_col, width=2)
-                        draw.text((bx1 - max(30, len(pin["pin"]) * 7) - 4, py - 7), pin["pin"], fill=(21, 128, 61), font=font_sm)
+                        try:
+                            pw = int(draw.textlength(pin["pin"], font=font_sm))
+                        except Exception:
+                            pw = len(pin["pin"]) * 7
+                        draw.text((bx1 - pw - 6, py - 7), pin["pin"], fill=(21, 128, 61), font=font_sm)
                         vtxt = pin.get("var", "")
                         if vtxt:
-                            draw.text((bx1 + 18, py - 8), vtxt, fill=(15, 23, 42), font=font_sm)
+                            draw.text((bx1 + 20, py - 8), vtxt, fill=(15, 23, 42), font=font_sm)
                     # 主能量连线接 EN / ENO
                     draw.line([draw_x, wire_y, bx0, wire_y], fill=wire_col, width=2)
                     draw.line([bx1, wire_y, draw_x + cw, wire_y], fill=wire_col, width=2)

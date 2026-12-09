@@ -41,8 +41,25 @@ from ld_preview import render_ld_png
 
 SERVER_INFO = {
     "name": "canopen-builder-mcp",
-    "version": "1.4.1",
+    "version": "1.5.0",
 }
+
+MCP_INSTRUCTIONS = (
+    "Delta CANopen Builder 6.10 (.elcx) 全栈零闪动 MCP 服务（v1.5.0）。\n"
+    "【调用前必守】严禁猜测参数名！本服务已开启严格 Schema 校验（拒绝未知参数与空壳正文）：\n"
+    "- ST 程序用 cb_st：正文参数名为 code（不是 body），不要传 language；write/create 禁止空正文（需空程序显式传 allow_empty=true）。\n"
+    "- LD 梯形图用 cb_ld：正文参数名为 ld_text（极简DSL，推荐）或 rungs/stages（不是 body），548 官方库自动补全并校验引脚。\n"
+    "- 变量/DUT 用 cb_vars：变量列表为 vars[]，结构体成员为 members[]，upsert_dut 可顺带 global_table/global_vars 一步声明并自动建用户表。\n"
+    "- 交叉引用用 cb_xref：查引用传 symbol；重命名传 old_name/new_name（先 dry_run=true 预览）。\n"
+    "- 运动/监视表：CNC 用 cb_motion(write_cnc, name, gcode)；监视表用 cb_project(watch_write, watch1/watch2)。\n"
+    "【极速 1~2 步闭环】\n"
+    "1) 开局 1 步：cb_project(action='sync_pull') 自动锁唯一实例并拉取全量 ST(POU/*.st) 与 LD(LD/*.ld) + _readonly/ 快照；锁 pid 后所有调用可省 path。\n"
+    "2) 改现有 ST/LD（2 步）：改 src_mirror 文件 -> cb_project(action='sync_push', pou=..., pid=..., local_vars=[...], global_vars=[...], compile_after=true)。\n"
+    "3) 新建 ST/LD（1 步 4 合 1）：cb_st(create, code=...) / cb_ld(create, ld_text=...) 顺带 global_vars/local_vars/task/compile_after；多步有依赖时串行，仅末步 compile_after=true。\n"
+    "【台达 PLC 必守避坑】ST 中 EDGEPOS/EDGENEG 必须放 IF 外无条件每周期执行，FB 显式传 EN:=TRUE，引脚以 .lib 官方拼写为准（如 MC_MoveAbsolute 为 ContinousUpdate）；LD 中功能块左能流接 EN，TON/CTU 仍需显式给 IN/CU。\n"
+    "【安全红线】严禁触发真机下载/上传/联机/强置/启停；监控联机态 4 信号硬拦截写入编译保存；IDE 打开工程时离线写盘自动双写拦截（实机默认 save_disk=false 由工程师 Ctrl+S 落盘）；严禁翻看 server/*.py 或用脚本旁路读写 .elcx。\n"
+    "完整参数速查可通过 MCP Resource `canopen://workflow-guide` 读取。"
+)
 
 # 进程级 .elcx 磁盘指纹缓存: abs_path_lower -> (mtime_ns:size, ElcxProject)
 _ELCX_CACHE: Dict[str, Tuple[str, ec.ElcxProject]] = {}
@@ -389,6 +406,9 @@ def _create_pou_common(
     out: Dict[str, Any] = {"ok": True, "name": name, "folder": folder, "pou_type": pou_type}
     if lang == "LD":
         out["rung_count"] = len(body)
+    else:
+        out["chars"] = len(body)
+        out["lines"] = len(body.splitlines())
 
     if args.get("global_vars"):
         out["global_vars"] = _upsert_global_helper(
@@ -602,9 +622,11 @@ def tool_cb_vars(args: Dict[str, Any]) -> Dict[str, Any]:
 
     if action == "upsert_global":
         tbl_name = args.get("table")
-        vars_in = args.get("vars") or []
+        vars_in = args.get("vars")
         if not tbl_name:
             raise ValueError("upsert_global 需要提供 table 名称")
+        if vars_in is None or (not vars_in and not args.get("replace_all")):
+            raise ValueError("upsert_global 需要提供非空参数 'vars'（变量定义列表）；如需清空表请显式传 replace_all=true")
         save_disk = _want_save_disk(args, pid)
         out = _upsert_global_helper(
             path=path,
@@ -615,6 +637,7 @@ def tool_cb_vars(args: Dict[str, Any]) -> Dict[str, Any]:
             create_table=bool(args.get("create_table", False)),
             save_disk=save_disk,
             open_tab=bool(args.get("open_tab", False)),
+            force_disk=bool(args.get("force_disk", False)),
         )
         if pid is not None and args.get("compile_after"):
             out["compile"] = _compact_compile(cb_live.live_compile(pid))
@@ -623,6 +646,8 @@ def tool_cb_vars(args: Dict[str, Any]) -> Dict[str, Any]:
     if action == "delete_global":
         tbl_name = args.get("table", "")
         names = {n.lower() for n in (args.get("names") or [])}
+        if not names:
+            raise ValueError("delete_global 需要提供非空参数 'names'（待删除变量名列表）")
         save_disk = _want_save_disk(args, pid)
         prj = None
         tbl = None
@@ -666,7 +691,9 @@ def tool_cb_vars(args: Dict[str, Any]) -> Dict[str, Any]:
 
     if action == "upsert_local":
         pou_name = args.get("pou", "")
-        vars_in = args.get("vars") or []
+        vars_in = args.get("vars")
+        if vars_in is None or (not vars_in and not args.get("replace_all")):
+            raise ValueError("upsert_local 需要提供非空参数 'vars'（局部变量列表）；如需清空请显式传 replace_all=true")
         save_disk = _want_save_disk(args, pid)
         out = _upsert_local_helper(
             path=path,
@@ -719,6 +746,8 @@ def tool_cb_vars(args: Dict[str, Any]) -> Dict[str, Any]:
         members = args.get("members") or []
         if not dut_name:
             raise ValueError("upsert_dut 需要提供 name")
+        if not members and not args.get("allow_empty"):
+            raise ValueError("upsert_dut 需要提供非空参数 'members'（结构体/枚举成员列表）；如确需空定义请传 allow_empty=true")
         save_disk = _want_save_disk(args, pid)
         create_table = bool(args.get("create_table", True))
         prj = None
@@ -890,7 +919,11 @@ def tool_cb_st(args: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     if action == "write":
-        code = args.get("code", "")
+        if "code" not in args:
+            raise ValueError("cb_st(action='write') 缺少必需参数 'code'（ST 程序正文）；为防误清空已有程序已拦截")
+        code = str(args.get("code") or "")
+        if not code.strip() and not args.get("allow_empty"):
+            raise ValueError("cb_st(action='write') 的参数 'code' 为空或纯空白！为防静默清空程序已拦截；如确需清空请显式传 allow_empty=true")
         save_disk = _want_save_disk(args, pid)
         out: Dict[str, Any] = {"ok": True, "pou": pou_name, "chars": len(code), "lines": len(code.splitlines())}
         _apply_sidecar_vars(args, path, pid, pou_name, save_disk, out)
@@ -975,7 +1008,12 @@ def tool_cb_st(args: Dict[str, Any]) -> Dict[str, Any]:
         return out_off
 
     if action == "create":
-        return _create_pou_common("ST", args, args.get("code", ""), path, pid)
+        if "code" not in args:
+            raise ValueError("cb_st(action='create') 缺少必需参数 'code'（ST 程序正文，注意参数名是 code 而不是 body）；如确需创建空壳程序请显式传 code=\"\" 与 allow_empty=true")
+        code = str(args.get("code") or "")
+        if not code.strip() and not args.get("allow_empty"):
+            raise ValueError("cb_st(action='create') 的参数 'code' 为空或纯空白！为防静默创建“编译 0 错误”的空壳程序已自动拦截；如确需创建空程序请显式传 allow_empty=true")
+        return _create_pou_common("ST", args, code, path, pid)
 
     if action == "delete":
         prj = _load_prj(path, mutable=True)
@@ -1074,12 +1112,19 @@ def tool_cb_ld(args: Dict[str, Any]) -> Dict[str, Any]:
         return {"pous": [p for p in prj.list_pous() if p["lang"] == "LD"]}
 
     if action == "create":
-        return _create_pou_common("LD", args, _parse_ld_args_to_nets(args), path, pid)
+        has_ld_input = any(k in args for k in ("ld_text", "rungs", "stages"))
+        nets_new = _parse_ld_args_to_nets(args) if has_ld_input else []
+        if (not has_ld_input or not nets_new) and not args.get("allow_empty"):
+            raise ValueError("cb_ld(action='create') 缺少非空梯形图内容（请传 'ld_text' 极简 DSL 或 'rungs' / 'stages'）；为防生成空壳 LD 已拦截，如确需空程序请传 allow_empty=true")
+        return _create_pou_common("LD", args, nets_new, path, pid)
 
     save_disk = _want_save_disk(args, pid)
 
     if action == "write_rungs":
-        new_nets = _parse_ld_args_to_nets(args)
+        has_ld_input = any(k in args for k in ("ld_text", "rungs", "stages"))
+        new_nets = _parse_ld_args_to_nets(args) if has_ld_input else []
+        if (not has_ld_input or not new_nets) and not args.get("allow_empty"):
+            raise ValueError("cb_ld(action='write_rungs') 缺少非空梯形图内容（请传 'ld_text' 或 'rungs' / 'stages'）；如确需清空请传 allow_empty=true")
         out = {"ok": True, "pou": pou_name, "rung_count": len(new_nets)}
         return _commit_ld_nets(pou_name, new_nets, path, pid, save_disk, args, out)
 
@@ -1119,7 +1164,10 @@ def tool_cb_ld(args: Dict[str, Any]) -> Dict[str, Any]:
         return res
 
     if action == "append_rung":
-        added = _parse_ld_args_to_nets(args, id_seed=0x10000100 + len(nets) * 0x2000, start_idx=len(nets))
+        has_ld_input = any(k in args for k in ("ld_text", "rungs", "stages"))
+        added = _parse_ld_args_to_nets(args, id_seed=0x10000100 + len(nets) * 0x2000, start_idx=len(nets)) if has_ld_input else []
+        if not added:
+            raise ValueError("cb_ld(action='append_rung') 缺少非空梯级内容（请传 'ld_text' 或 'rungs' / 'stages'）")
         nets.extend(added)
         out = {"ok": True, "pou": pou_name, "added": len(added), "rung_count": len(nets)}
         return _commit_ld_nets(pou_name, nets, path, pid, save_disk, args, out, prj=prj)
@@ -1251,9 +1299,13 @@ def tool_cb_motion(args: Dict[str, Any]) -> Dict[str, Any]:
         raise KeyError(f"未找到 CNC 程序: {name}")
 
     if action == "write_cnc":
-        prj = _load_prj(path, mutable=True)
         name = args.get("name", "")
-        gcode = args.get("gcode", "")
+        if not name:
+            raise ValueError("cb_motion(action='write_cnc') 缺少必需参数 'name'")
+        if "gcode" not in args:
+            raise ValueError("cb_motion(action='write_cnc') 缺少必需参数 'gcode'")
+        prj = _load_prj(path, mutable=True)
+        gcode = str(args.get("gcode") or "")
         if not prj.cncgro:
             prj.has_cnc = 1
             prj.cncgro = {"auth": [], "s1": "", "cncs": []}
@@ -1399,15 +1451,20 @@ def tool_cb_live(args: Dict[str, Any]) -> Dict[str, Any]:
     if action == "read_st":
         return cb_live.live_read_st(pid, args.get("pou", ""))
     if action == "write_st":
+        if "code" not in args:
+            raise ValueError("cb_live(action='write_st') 缺少必需参数 'code'（ST 正文）")
+        code_str = str(args.get("code") or "")
+        if not code_str.strip() and not args.get("allow_empty"):
+            raise ValueError("cb_live(action='write_st') 的参数 'code' 为空或纯空白！如确需清空请显式传 allow_empty=true")
         res = cb_live.live_write_st(
             pid,
             args.get("pou", ""),
-            args.get("code", ""),
+            code_str,
             open_tab=bool(args.get("open_tab", False)),
         )
         if res.get("ok"):
             p_for_mirror = args.get("path") or _PID_PATH_CACHE.get(pid, "")
-            cb_sync.update_mirror_entry(p_for_mirror, args.get("pou", ""), args.get("code", ""))
+            cb_sync.update_mirror_entry(p_for_mirror, args.get("pou", ""), code_str)
             if args.get("compile_after"):
                 res["compile"] = _compact_compile(cb_live.live_compile(pid))
         return res
@@ -1446,7 +1503,10 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "global_table": {"type": "string", "default": "全局变量", "description": "sync_push 时顺带补齐全局变量的表名"},
                 "global_vars": {"type": "array", "items": {"type": "object"}, "description": "sync_push 时顺带补齐的全局变量"},
                 "include_snapshots": {"type": "boolean", "default": True},
+                "force_snapshots": {"type": "boolean", "default": False},
+                "create_table": {"type": "boolean", "default": True},
                 "force": {"type": "boolean", "default": False},
+                "force_disk": {"type": "boolean", "default": False},
                 "save_disk": {"type": "boolean", "description": "实机模式默认 false（由工程师 Ctrl+S）；离线模式默认 true"},
                 "compile_after": {"type": "boolean", "default": True},
                 "open_tab": {"type": "boolean", "default": False},
@@ -1457,6 +1517,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "watch2": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1479,6 +1540,8 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "comment": {"type": "string"},
                 "create_table": {"type": "boolean"},
                 "replace_all": {"type": "boolean"},
+                "allow_empty": {"type": "boolean", "default": False},
+                "force_disk": {"type": "boolean", "default": False},
                 "save_disk": {"type": "boolean", "description": "实机态默认 false，离线默认 true"},
                 "live_sync": {"type": "boolean"},
                 "compile_after": {"type": "boolean", "default": False},
@@ -1486,6 +1549,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "pid": {"type": "integer"},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1502,12 +1566,15 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "pou_type": {"type": "string", "enum": ["PRG", "FB", "FC"], "default": "PRG"},
                 "ret_type": {"type": "string"},
                 "comment": {"type": "string"},
-                "code": {"type": "string"},
+                "code": {"type": "string", "description": "ST 程序正文（注意参数名必须是 code，不是 body；write/create 默认禁止空正文）"},
+                "allow_empty": {"type": "boolean", "default": False, "description": "显式允许写入/创建空 ST 程序"},
                 "target": {"type": "string"},
                 "replacement": {"type": "string"},
                 "local_vars": {"type": "array", "items": {"type": "object"}, "description": "create/write/replace 时顺带补齐的局部变量"},
                 "global_table": {"type": "string", "default": "全局变量", "description": "create/write/replace 时顺带写入全局变量的表名"},
                 "global_vars": {"type": "array", "items": {"type": "object"}, "description": "create/write/replace 时顺带追加的全局变量列表"},
+                "create_table": {"type": "boolean", "default": True},
+                "force_disk": {"type": "boolean", "default": False},
                 "task": {"type": "string", "description": "create 时顺带局部挂入的任务名（如 NewTask1）"},
                 "start_line": {"type": "integer"},
                 "end_line": {"type": "integer"},
@@ -1518,6 +1585,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "pid": {"type": "integer"},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1533,13 +1601,18 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "folder": {"type": "string"},
                 "pou_type": {"type": "string", "enum": ["PRG", "FB", "FC"], "default": "PRG"},
                 "comment": {"type": "string"},
-                "ld_text": {"type": "string", "description": "极简可读 .ld DSL 文本（可替代 rungs/stages）"},
+                "label": {"type": "string"},
+                "is_commented": {"type": "boolean", "default": False},
+                "ld_text": {"type": "string", "description": "极简可读 .ld DSL 文本（推荐，可替代 rungs/stages，注意参数名不是 body）"},
                 "rungs": {"type": "array", "items": {"type": "object"}, "description": "[{comment, label, stages: [[{type, var, mode, func, inst, inputs, outputs}]]}]"},
                 "stages": {"type": "array", "items": {"type": "array"}},
+                "allow_empty": {"type": "boolean", "default": False},
                 "index": {"type": "integer", "description": "update_rung 时的 0 基梯级序号（支持负数如 -1）"},
                 "local_vars": {"type": "array", "items": {"type": "object"}, "description": "顺带补齐的局部变量"},
                 "global_table": {"type": "string", "default": "全局变量"},
                 "global_vars": {"type": "array", "items": {"type": "object"}, "description": "顺带补齐的全局变量"},
+                "create_table": {"type": "boolean", "default": True},
+                "force_disk": {"type": "boolean", "default": False},
                 "task": {"type": "string"},
                 "start_rung": {"type": "integer"},
                 "end_rung": {"type": "integer"},
@@ -1552,6 +1625,7 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "pid": {"type": "integer"},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1570,12 +1644,14 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "priority": {"type": "integer"},
                 "watchdog_enable": {"type": "boolean"},
                 "watchdog_ms": {"type": "integer"},
+                "force_disk": {"type": "boolean", "default": False},
                 "save_disk": {"type": "boolean"},
                 "live_sync": {"type": "boolean"},
                 "compile_after": {"type": "boolean", "default": False},
                 "pid": {"type": "integer"},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1591,8 +1667,10 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "points": {"type": "array", "items": {"type": "object"}},
                 "gcode": {"type": "string"},
                 "comment": {"type": "string"},
+                "force_disk": {"type": "boolean", "default": False},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1604,13 +1682,15 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "action": {"type": "string", "enum": ["xref", "rename"]},
                 "path": {"type": "string"},
                 "pid": {"type": "integer"},
-                "symbol": {"type": "string"},
-                "old_name": {"type": "string"},
-                "new_name": {"type": "string"},
+                "symbol": {"type": "string", "description": "xref 查引用时的目标符号名"},
+                "old_name": {"type": "string", "description": "rename 重命名时的旧符号名"},
+                "new_name": {"type": "string", "description": "rename 重命名时的新符号名"},
                 "dry_run": {"type": "boolean", "default": True},
                 "max_hits": {"type": "integer", "default": 200},
+                "force_disk": {"type": "boolean", "default": False},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1623,13 +1703,14 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "query": {"type": "string"},
                 "name": {"type": "string"},
                 "names": {"type": "array", "items": {"type": "string"}, "description": "batch_symbols 一次查询多个指令或枚举名，如 ['MC_Power','MC_MoveAbsolute','MC_Buffer_Mode']"},
-                "topic": {"type": "string"},
+                "topic": {"type": "string", "description": "read_topic 的主题名或 search_topics 返回的精确 html_path（同名不同机型页面可直接传 html_path 消歧）"},
                 "lib": {"type": "string", "description": "Standard / MC / Standard_Ext / MC_Ext / Communication"},
                 "kind": {"type": "string", "description": "FB / FC / STRUCT / ENUM"},
                 "limit": {"type": "integer", "default": 30},
                 "max_chars": {"type": "integer", "default": 6000},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
     {
@@ -1642,7 +1723,8 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "pid": {"type": "integer", "description": "多开实例时必须显式传入防串台"},
                 "path": {"type": "string"},
                 "pou": {"type": "string"},
-                "code": {"type": "string"},
+                "code": {"type": "string", "description": "write_st 时的 ST 程序正文（注意不是 body）"},
+                "allow_empty": {"type": "boolean", "default": False},
                 "open_tab": {"type": "boolean", "default": False},
                 "compile_after": {"type": "boolean", "default": False},
                 "timeout_ms": {"type": "integer", "default": 25000},
@@ -1650,8 +1732,130 @@ TOOL_DEFS: List[Dict[str, Any]] = [
                 "out_path": {"type": "string"},
             },
             "required": ["action"],
+            "additionalProperties": False,
         },
     },
+]
+
+TOOL_SCHEMA_MAP: Dict[str, Dict[str, Any]] = {t["name"]: t["inputSchema"] for t in TOOL_DEFS}
+
+_COMMON_ARG_HINTS: Dict[str, Dict[str, str]] = {
+    "cb_st": {
+        "body": "'body' 请改用 'code'",
+        "content": "'content' 请改用 'code'",
+        "source": "'source' 请改用 'code'",
+        "text": "'text' 请改用 'code'",
+        "st_code": "'st_code' 请改用 'code'",
+        "language": "ST 程序固定由 cb_st 处理、LD 固定由 cb_ld 处理，无需传 'language'",
+        "lang": "ST 程序固定由 cb_st 处理、LD 固定由 cb_ld 处理，无需传 'lang'",
+        "old": "'old' 请改用 'target'",
+        "new": "'new' 请改用 'replacement'",
+        "pou_name": "'pou_name' 请改用 'pou'（新建时可用 'name'）",
+    },
+    "cb_ld": {
+        "body": "'body' 请改用 'ld_text'（极简 DSL）或 'rungs'",
+        "content": "'content' 请改用 'ld_text' 或 'rungs'",
+        "code": "'code' 请改用 'ld_text'（LD 梯形图）或换用 cb_st（ST 程序）",
+        "rung": "'rung' 请改用 'ld_text' 或 'rungs'（数组）",
+        "language": "LD 梯形图固定由 cb_ld 处理，无需传 'language'",
+        "lang": "LD 梯形图固定由 cb_ld 处理，无需传 'lang'",
+        "pou_name": "'pou_name' 请改用 'pou'（新建时可用 'name'）",
+    },
+    "cb_vars": {
+        "var": "'var' 请改用 'vars'（数组）",
+        "variables": "'variables' 请改用 'vars'",
+        "fields": "'fields' 请改用 'members'（upsert_dut）",
+        "table_name": "'table_name' 请改用 'table'",
+        "dut_name": "'dut_name' 请改用 'name'",
+        "pou_name": "'pou_name' 请改用 'pou'",
+    },
+    "cb_xref": {
+        "name": "查引用请用 'symbol'，重命名请用 'old_name'/'new_name'",
+        "old": "'old' 请改用 'old_name'",
+        "new": "'new' 请改用 'new_name'",
+    },
+    "cb_motion": {
+        "code": "'code' 请改用 'gcode'",
+        "body": "'body' 请改用 'gcode'",
+        "content": "'content' 请改用 'gcode'",
+    },
+    "cb_live": {
+        "body": "'body' 请改用 'code'",
+        "content": "'content' 请改用 'code'",
+        "pou_name": "'pou_name' 请改用 'pou'",
+    },
+}
+
+_GLOBAL_ARG_HINTS: Dict[str, str] = {
+    "project_path": "'project_path' 请改用 'path'（实机态传 pid 可省略）",
+    "file": "'file' 请改用 'path'",
+    "elcx_path": "'elcx_path' 请改用 'path'",
+    "compile": "'compile' 请改用 'compile_after'",
+    "auto_build": "'auto_build' 请改用 'compile_after'",
+    "auto_compile": "'auto_compile' 请改用 'compile_after'",
+    "save": "'save' 请改用 'save_disk'（实机请用 cb_live(save) 或 Ctrl+S）",
+    "auto_save": "'auto_save' 请改用 'save_disk'",
+    "local_var": "'local_var' 请改用 'local_vars'（数组）",
+    "global_var": "'global_var' 请改用 'global_vars'（数组）",
+}
+
+
+def _validate_tool_args(tname: str, targs: Any) -> Optional[str]:
+    """严格校验 tools/call 参数：拒绝任何未在 inputSchema 声明的未知参数及非法 action，杜绝静默忽略。"""
+    if not isinstance(targs, dict):
+        return f"参数格式错误: 工具 {tname} 的 arguments 必须是 JSON 对象"
+    schema = TOOL_SCHEMA_MAP.get(tname)
+    if not schema:
+        return None
+    props: Dict[str, Any] = schema.get("properties") or {}
+
+    if "action" in (schema.get("required") or []) and not targs.get("action"):
+        valid_actions = (props.get("action") or {}).get("enum") or []
+        return f"缺少必需参数 'action'。工具 {tname} 支持的 action: {valid_actions}"
+
+    act = targs.get("action")
+    valid_actions = (props.get("action") or {}).get("enum")
+    if act is not None and valid_actions and act not in valid_actions:
+        return f"非法 action={act!r}。工具 {tname} 支持的 action: {valid_actions}"
+
+    unknown = [k for k in targs.keys() if k not in props]
+    if unknown:
+        tool_hints = _COMMON_ARG_HINTS.get(tname, {})
+        tips = []
+        for k in unknown:
+            h = tool_hints.get(k) or _GLOBAL_ARG_HINTS.get(k)
+            if h:
+                tips.append(h)
+        tip_str = f"（纠偏提示: {'；'.join(tips)}）" if tips else ""
+        return (
+            f"参数校验拦截: 工具 {tname} 不支持未知参数 {unknown}{tip_str}。"
+            f"请先核对 tools/list Schema，严禁猜测参数名！该工具合法参数: {sorted(props.keys())}"
+        )
+    return None
+
+
+def _load_workflow_guide_text() -> str:
+    """读取完整参数速查指南供 MCP Resource `canopen://workflow-guide` 返回（跨 Agent 零翻源码开箱即用）。"""
+    candidates = [
+        os.path.join(os.path.dirname(_HERE), "skills", "canopen-builder-workflow", "references", "params_cheatsheet.md"),
+        os.path.join(_HERE, "params_cheatsheet.md"),
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            try:
+                return open(p, "r", encoding="utf-8").read()
+            except Exception:
+                pass
+    return MCP_INSTRUCTIONS
+
+
+MCP_RESOURCES = [
+    {
+        "uri": "canopen://workflow-guide",
+        "name": "Delta CANopen Builder 6.10 极速工作流与 9 大工具参数速查手册",
+        "description": "完整覆盖 9 大工具 56 动作参数契约、.ld 极简 DSL 语法、台达 ST/LD 避坑规范与安全红线",
+        "mimeType": "text/markdown",
+    }
 ]
 
 TOOL_HANDLERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
@@ -1681,7 +1885,22 @@ def handle_rpc_request(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "resources/list":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": []}}
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": MCP_RESOURCES}}
+    if method == "resources/read":
+        uri = params.get("uri", "")
+        if uri == "canopen://workflow-guide":
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "contents": [{
+                        "uri": uri,
+                        "mimeType": "text/markdown",
+                        "text": _load_workflow_guide_text(),
+                    }]
+                },
+            }
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"未知资源 URI: {uri}"}}
     if method == "prompts/list":
         return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": []}}
     if method == "initialize":
@@ -1691,8 +1910,9 @@ def handle_rpc_request(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "id": req_id,
             "result": {
                 "protocolVersion": proto,
-                "capabilities": {"tools": {}},
+                "capabilities": {"tools": {}, "resources": {}},
                 "serverInfo": SERVER_INFO,
+                "instructions": MCP_INSTRUCTIONS,
             },
         }
     if method == "tools/list":
@@ -1707,6 +1927,13 @@ def handle_rpc_request(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 "id": req_id,
                 "result": {"isError": True, "content": [{"type": "text", "text": f"未知工具: {tname}"}]},
             }
+        val_err = _validate_tool_args(tname, targs)
+        if val_err:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"isError": True, "content": [{"type": "text", "text": val_err}]},
+            }
         try:
             out = handler(targs)
             return {
@@ -1717,13 +1944,24 @@ def handle_rpc_request(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                     "content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, separators=(",", ":"))}],
                 },
             }
+        except (ValueError, KeyError, IndexError, FileNotFoundError, RuntimeError) as exc:
+            # 预期参数校验 / 双写锁 / 引脚拼写 / 业务拦截错误：返回干净直达提示，不输出冗长 Python 堆栈
+            msg = exc.args[0] if (isinstance(exc, KeyError) and exc.args) else str(exc)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "isError": True,
+                    "content": [{"type": "text", "text": f"工具执行失败: {msg}"}],
+                },
+            }
         except Exception as exc:
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
                     "isError": True,
-                    "content": [{"type": "text", "text": f"工具执行失败: {exc}\n{traceback.format_exc()}"}],
+                    "content": [{"type": "text", "text": f"工具内部异常: {exc}\n{traceback.format_exc()}"}],
                 },
             }
     if req_id is not None:

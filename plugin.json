@@ -1,8 +1,8 @@
 {
   "name": "canopen-builder",
   "displayName": "Delta CANopen Builder",
-  "description": "台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 插件 v1.4.1：ST+LD 双语言红绿 Diff 双向同步（LD 极简可读 DSL + 复杂手画支路 @RAW 无损保底）、548 官方库符号(含ENUM)自动补引脚校验与 960+ 章节 CHM 速查、全操作合一补变量与静默原生编译、ST/LD/变量/DUT 全视图免关标签原地重绘、监控4信号硬拦截与双写保护。",
-  "version": "1.4.1",
+  "description": "台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 插件 v1.5：ST+LD 双语言红绿 Diff 双向同步、548 官方库符号(含ENUM)自动补引脚与 960+ 章节 CHM 速查、严格 Schema 未知参数拦截与防空壳守卫、跨 Agent MCP instructions 自描述开箱即用、全视图免关标签原地重绘、监控4信号硬拦截与双写保护。",
+  "version": "1.5.0",
   "author": "yusnake",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

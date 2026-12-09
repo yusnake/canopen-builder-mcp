@@ -5,7 +5,7 @@ set "SRC=%~dp0"
 set "DST=%USERPROFILE%\.gemini\config\plugins\canopen-builder"
 
 echo ===================================================================
-echo   安装 / 更新 Delta CANopen Builder Antigravity 插件 (v1.4.1)
+echo   安装 / 更新 Delta CANopen Builder Antigravity 插件 (v1.5.0)
 echo ===================================================================
 echo 源目录：%SRC%
 echo 目标目录：%DST%

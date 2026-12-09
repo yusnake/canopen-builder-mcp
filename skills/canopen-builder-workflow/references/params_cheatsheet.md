@@ -76,7 +76,7 @@ iCnt := iCnt + 1;
 
 ### 1. `cb_project`
 - `action`: `"sync_pull" | "sync_diff" | "sync_push" | "info" | "check" | "templates" | "create" | "watch_read" | "watch_write"`
-- 常用参数：`pid`, `path`(实机可省；离线建工程必填目标 `.elcx` 路径), `device`(建工程模板机型如 `"DVP15MC11T"`), `project_name`, `pou`(单 ST/LD POU 过滤), `local_vars`, `global_table`, `global_vars`(支持 `sync_push` 顺带补变量并自动建用户表), `include_snapshots`(默认 `true`, 落盘于 `src_mirror/_readonly/`), `compile_after`(默认 `true`), `force`(默认 `false`), `save_disk`(实机默认 `false`), `open_tab`(默认 `false`)
+- 常用参数：`pid`, `path`(实机可省；离线建工程必填目标 `.elcx` 路径), `device`(建工程模板机型如 `"DVP15MC11T"`), `project_name`, `pou`(单 ST/LD POU 过滤), `local_vars`, `global_table`, `global_vars`(支持 `sync_push` 顺带补变量并自动建用户表), `watch1` / `watch2`(`watch_write` 监视表达式数组，仅传单表时自动保留另一表), `include_snapshots`(默认 `true`, 落盘于 `src_mirror/_readonly/`), `compile_after`(默认 `true`), `force`(默认 `false`), `save_disk`(实机默认 `false`), `open_tab`(默认 `false`)
 - 提示：`check` 返回已内置完整工程 `summary`（POU/任务/全局表/DUT 清单），离线验收无需再重复调 `info`。
 
 ### 2. `cb_vars`（全对象直读实机内存 + 免关标签原地刷新）
@@ -88,7 +88,8 @@ iCnt := iCnt + 1;
 
 ### 3. `cb_st`
 - `action`: `"list" | "read" | "write" | "replace" | "create" | "delete"`
-- 实机态下 `list`/`read`/`replace` 均直读实机内存；`write`/`replace`/`create` 均支持顺带传 `local_vars` + `global_table`/`global_vars` + `compile_after=true` 并自动同步 `src_mirror/POU/*.st`。
+- 常用参数：`pou` / `name`(`create`), `code`(ST 正文，**注意不是 `body`**，默认禁止空正文；需空程序显式传 `allow_empty=true`), `target` / `replacement`(`replace`), `local_vars`, `global_table`, `global_vars`, `task`(`create`), `live_sync`, `compile_after`, `open_tab`。
+- 实机态下 `list`/`read`/`replace` 均直读实机内存；`write`/`replace`/`create` 均支持顺带补变量与静默编译并自动同步 `src_mirror/POU/*.st`。
 
 ### 4. `cb_ld`
 - `action`: `"list" | "read" | "write_rungs" | "append_rung" | "update_rung" | "create" | "preview_png"`
@@ -104,14 +105,15 @@ iCnt := iCnt + 1;
 
 ### 6. `cb_motion`
 - `action`: `"list" | "read_cam" | "update_cam_points" | "read_cnc" | "write_cnc"`
-- `points[]`: `[{"master_pos": 0.0, "slave_pos": 0.0, "slave_vel": 0.0, "slave_acc": 0.0, "curve_type": 0}]`。
+- 常用参数：`name`(CAM/CNC 名), `gcode` / `comment`(`write_cnc`), `points[]`(`update_cam_points`: `[{"master_pos": 0.0, "slave_pos": 0.0, "slave_vel": 0.0, "slave_acc": 0.0, "curve_type": 0}]`)。
 
 ### 7. `cb_xref`
-- `action`: `"xref" | "rename"`（`rename` 默认 `dry_run=true` 先预览影响清单，确认后再 `dry_run=false`）。
+- `action`: `"xref" | "rename"`
+- 常用参数：`xref` 用 `symbol`（加可选 `max_hits`）；`rename` 用 `old_name` / `new_name` / `dry_run`（默认 `dry_run=true` 先预览影响清单，确认后再 `dry_run=false` 落盘，自动联动 GVL/ST/LD/Watch）。
 
 ### 8. `cb_manual`
 - `action`: `"search_symbols" | "symbol_detail" | "batch_symbols" | "search_topics" | "read_topic"`
-- 常用参数：`names`(批量查多个 FB/FC/STRUCT/ENUM，如 `["MC_MoveAbsolute","MC_Buffer_Mode"]`), `query`(`search_symbols`/`search_topics` 关键词，覆盖 960+ 章节含 BufferMode/ErrorID/ST语法/EDGEPOS), `topic`(`read_topic` 主题名或 `html_path`), `lib`(`"Standard" | "MC" | "Standard_Ext" | "MC_Ext" | "Communication"`), `kind`(`"FB" | "FC" | "STRUCT" | "ENUM"`), `max_chars`(默认 `6000`)。
+- 常用参数：`names`(批量查多个 FB/FC/STRUCT/ENUM，如 `["MC_MoveAbsolute","MC_Buffer_Mode"]`), `query`(`search_symbols`/`search_topics` 关键词，覆盖 960+ 章节含 BufferMode/ErrorID/ST语法/EDGEPOS), `topic`(`read_topic` 主题名或 `search_topics` 返回的精确 `html_path`，同名不同机型页直接传 `html_path` 消歧), `lib`(`"Standard" | "MC" | "Standard_Ext" | "MC_Ext" | "Communication"`), `kind`(`"FB" | "FC" | "STRUCT" | "ENUM"`), `max_chars`(默认 `6000`)。
 
 ### 9. `cb_live`
 - `action`: `"instances" | "launch" | "status" | "attach" | "eject" | "open_pou" | "read_st" | "write_st" | "compile" | "save" | "screenshot"`
