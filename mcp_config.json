@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "canopen-builder-mcp": {
+      "command": "python",
+      "args": [
+        "-u",
+        "server/server.py"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}

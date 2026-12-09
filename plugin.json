@@ -1,0 +1,13 @@
+{
+  "name": "canopen-builder",
+  "displayName": "Delta CANopen Builder",
+  "description": "台达 CANopen Builder 6.10 (.elcx) 全栈零闪动 PLC 插件 v1.4：ST+LD 双语言红绿 Diff 双向同步（LD 极简可读 DSL + 复杂手画支路 @RAW 无损保底）、536 官方库指令引脚自动补全校验、全操作合一补变量与静默原生编译、ST/LD/变量/DUT 全视图免关标签原地重绘、监控4信号硬拦截与双写保护。",
+  "version": "1.4.0",
+  "author": "yusnake",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "拉取当前打开的 CANopen Builder 工程到 src_mirror 并展示工程结构",
+    "按红绿 Diff 双向同步流程修改指定 ST 程序并零重载推回 F7 编译验收",
+    "查询 MC_MoveAbsolute 等台达运动控制指令的引脚与官方中文手册"
+  ]
+}

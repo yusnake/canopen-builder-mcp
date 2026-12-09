@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+.vscode/
+.idea/
+
+# C++ build intermediates (keep prebuilt cb_probe_x86.dll and cb_inject_x86.exe)
+*.obj
+*.exp
+*.lib
+*.pdb
+*.ilk
+
+# Local test fixtures, MRU backup & user project files (NEVER commit user projects or MRU paths)
+test_run/
+src_mirror/
+.canopen_mcp_backups/
+.cb_sync_state.json
+*.elcx
+*.ecatproj
+*.codeinfo
+*.syminfo
+*.resource/
+*.bak
+*.png

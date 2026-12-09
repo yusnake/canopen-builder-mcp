@@ -1,0 +1,3 @@
+# 核心 MCP 服务 (ST/LD 编解码、双向同步、实机探针通信、手册查询) 100% 基于 Python 3.10+ 标准库，零第三方强依赖。
+# 仅离线梯形图 PNG 渲染 (cb_ld preview_png) 与窗口截图压缩 (cb_live screenshot) 可选使用 Pillow：
+Pillow>=10.0.0
